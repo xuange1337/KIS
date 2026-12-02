@@ -26,6 +26,41 @@ services:
       timeout: 5s
       retries: 10
 
+  # Миграции БД (задание №3). Запускается один раз и завершается; api и
+  # worker стартуют только после успешного прогона. Пустая база получает
+  # V1 целиком, база от TypeORM принимается как версия 1 (baseline).
+  flyway:
+    image: flyway/flyway:11.13.2
+    container_name: crm-flyway
+    command: migrate
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      FLYWAY_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-crm}
+      FLYWAY_USER: ${POSTGRES_USER:-crm}
+      FLYWAY_PASSWORD: "${POSTGRES_PASSWORD:?ne zadan, sgenerirujte openssl rand -hex 16}"
+      FLYWAY_BASELINE_ON_MIGRATE: "true"
+      FLYWAY_BASELINE_VERSION: "1"
+    volumes:
+      - ./db/migration:/flyway/sql:ro
+
+  # Второе приложение (задание №4): слушает PostgreSQL NOTIFY от api
+  worker:
+    build:
+      context: worker
+    container_name: crm-worker
+    restart: unless-stopped
+    init: true
+    depends_on:
+      flyway:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: ${POSTGRES_DB:-crm}
+      POSTGRES_USER: ${POSTGRES_USER:-crm}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?ne zadan, sgenerirujte openssl rand -hex 16}"
+
   api:
     build:
       context: .
@@ -34,8 +69,8 @@ services:
     restart: unless-stopped
     init: true
     depends_on:
-      db:
-        condition: service_healthy
+      flyway:
+        condition: service_completed_successfully
     environment:
       NODE_ENV: production
       TZ: ${TZ:-Europe/Moscow}

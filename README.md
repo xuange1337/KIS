@@ -35,8 +35,10 @@ printf 'JWT_ACCESS_SECRET=%s\nJWT_REFRESH_SECRET=%s\nPOSTGRES_PASSWORD=%s\n' "$(
 docker compose up --build -d
 ```
 
-Приложение поднимется на <http://localhost:8080>. Миграции применяются
-автоматически при старте контейнера `api`.
+Приложение поднимется на <http://localhost:8080>. Миграции применяет Flyway
+(контейнер `flyway`, файлы в `db/migration`) до старта `api`; второе
+приложение `worker` принимает события API через PostgreSQL LISTEN/NOTIFY.
+Подробнее — `docs/deploy-and-events.md`.
 
 Наполнение демонстрационными данными (20 клиентов, 32 сделки, 70 активностей,
 14 коммерческих предложений):
@@ -90,10 +92,10 @@ npm run dev:web
 
 Клиент поднимается на <http://localhost:5173> и проксирует `/api` на сервер.
 
-Миграции и наполнение базы:
+Миграции (нужен установленный Flyway CLI) и наполнение базы:
 
 ```bash
-POSTGRES_HOST=localhost npm run migration:run -w @crm/server
+flyway -url=jdbc:postgresql://localhost:5432/crm -user=crm -password=<пароль> -locations=filesystem:db/migration -baselineOnMigrate=true -baselineVersion=1 migrate
 ```
 
 ```bash
@@ -288,7 +290,9 @@ npm run restore -- /srv/crm-backups/20260919-031500 --verify
 
 ```
 packages/shared/   общие перечисления и типы для сервера и клиента
-server/            NestJS API, миграции, seed-данные, e2e-тесты
+server/            NestJS API, seed-данные, e2e-тесты
+db/migration/      миграции БД Flyway (V1 — базовая схема, V2 и далее)
+worker/            второе приложение: приём событий по LISTEN/NOTIFY
 web/               React SPA
 docs/schema.sql    структура БД с комментариями (Приложение А ТЗ)
 docs/openapi.json  контракт API, обновляется командой npm run openapi
@@ -303,6 +307,7 @@ docs/screenshots/  экранные формы раздела 2.5
 |---|---|
 | `docs/user-guide.md` | руководство пользователя: вход, клиенты, сделки, отчёты, клавиатура |
 | `docs/admin-guide.md` | руководство администратора: установка, настройки, пользователи, копии, обновление |
+| `docs/deploy-and-events.md` | развёртывание, миграции Flyway, события api → worker, схемы Mermaid |
 | `docs/runbook-disaster-recovery.md` | порядок действий при аварии и потере хоста |
 | `docs/release-checklist.md` | чек-лист выпуска |
 | `docs/production-readiness.md` | состояние готовности, закрытые и открытые риски |
@@ -552,11 +557,12 @@ PostgreSQL не гарантирует порядок строк с одинак
 по умолчанию рубли), а в списках и карточках сумма выводится в валюте самой
 сделки.
 
-**Версия схемы.** Экземпляр с непримененными миграциями не стартует и не
+**Версия схемы.** Экземпляр без применённых миграций Flyway не стартует и не
 отвечает готовностью на `/api/health/ready`. Контейнер с новым кодом
 иногда поднимается на старой базе: раньше он отвечал 200 и падал уже на
-конкретных запросах, с частично записанными данными. Проверку снимает
-`SCHEMA_CHECK=false` — чтобы подняться и выполнить миграции руками.
+конкретных запросах, с частично записанными данными. Версия берётся из
+`flyway_schema_history`. Проверку снимает `SCHEMA_CHECK=false` — чтобы
+подняться и выполнить миграции руками.
 
 **Часовой пояс.** Деловой часовой пояс задаётся переменной `TZ`
 (по умолчанию `Europe/Moscow`) и применяется и к серверу приложений, и к

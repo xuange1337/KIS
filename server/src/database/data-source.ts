@@ -87,8 +87,9 @@ export const buildDataSourceOptions = (): DataSourceOptions => {
     migrations: [__dirname + '/migrations/*.{ts,js}'],
     // Схема меняется только миграциями — synchronize опасен для учебных данных
     synchronize: false,
-    // При старте контейнера миграции применяются автоматически
-    migrationsRun: config.nodeEnv === 'production',
+    // Схему ведёт Flyway (db/migration, сервис flyway в docker-compose),
+    // миграции TypeORM заморожены и нужны лишь для обновления старых баз
+    migrationsRun: false,
     logging: config.nodeEnv === 'development' ? ['error', 'warn'] : ['error'],
   };
 };

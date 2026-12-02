@@ -49,7 +49,7 @@ docker compose exec -T db psql \
   --username "$POSTGRES_USER" \
   --dbname "$POSTGRES_DB" \
   --tuples-only --no-align \
-  --command "SELECT name FROM migrations ORDER BY timestamp DESC LIMIT 1" \
+  --command "SELECT version FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1" \
   > "${TARGET}/schema-version.txt"
 
 if [ -n "${BACKUP_PASSPHRASE:-}" ]; then

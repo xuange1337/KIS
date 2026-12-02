@@ -326,6 +326,19 @@ export class DealsService {
         changedBy: user.userId,
       });
 
+      // NOTIFY внутри транзакции уходит подписчикам только после коммита:
+      // откатившаяся смена стадии событие не создаёт (слушает worker/)
+      await manager.query('SELECT pg_notify($1, $2)', [
+        'deal_stage_changed',
+        JSON.stringify({
+          dealId,
+          organizationId: user.organizationId,
+          fromStage,
+          toStage: stage,
+          changedBy: user.userId,
+        }),
+      ]);
+
       return manager.getRepository(Deal).findOneOrFail({
         where: { dealId },
         relations: { client: true, owner: true },

@@ -56,7 +56,8 @@ export class DiagnosticsService {
     const latencyMs = Date.now() - startedAt;
 
     const [schema] = await this.dataSource.query(
-      `SELECT name FROM migrations ORDER BY timestamp DESC LIMIT 1`,
+      `SELECT version FROM flyway_schema_history
+        WHERE version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1`,
     );
     const [size] = await this.dataSource.query(
       `SELECT pg_size_pretty(pg_database_size(current_database())) AS size`,
@@ -94,7 +95,7 @@ export class DiagnosticsService {
         memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
       },
       database: {
-        schemaVersion: schema?.name ?? null,
+        schemaVersion: schema?.version ?? null,
         latencyMs,
         size: size.size,
         connections: connections.count,

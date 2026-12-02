@@ -56,7 +56,7 @@ KIS/
 - Клиентские API-вызовы централизованы в `web/src/api/hooks.ts`; Axios и refresh токена — в `web/src/api/client.ts`.
 - Роуты страниц находятся в `web/src/routes/index.tsx`.
 - Источник общих enum и типов — только `packages/shared/src/`; не дублировать их в `web` или `server`.
-- Схему БД менять только миграциями; `synchronize` отключён.
+- Схему БД менять только миграциями Flyway (`db/migration/V<N>__*.sql`, существующие файлы не править); `synchronize` отключён, миграции TypeORM заморожены.
 
 ## Основные маршруты
 
@@ -104,7 +104,7 @@ npm run dev:api
 npm run dev:web
 npm run test:web
 POSTGRES_HOST=localhost npm run test:api
-POSTGRES_HOST=localhost npm run migration:run -w @crm/server
+flyway -url=jdbc:postgresql://localhost:5432/crm -user=crm -password=<пароль> -locations=filesystem:db/migration -baselineOnMigrate=true -baselineVersion=1 migrate
 POSTGRES_HOST=localhost npm run seed -w @crm/server
 docker compose up --build -d
 ```
