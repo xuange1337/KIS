@@ -5,6 +5,8 @@ import { DataSource } from 'typeorm';
 /**
  * Проверка соответствия схемы коду при старте.
  *
+ * Миграции применяет Flyway, а не само приложение.
+ *
  * Код и схема выкатываются разными шагами, и порядок иногда нарушается:
  * контейнер с новым кодом поднимается на старой базе. Приложение при этом
  * стартует и отвечает 200, а падать начинает на конкретных запросах —
@@ -27,21 +29,23 @@ export class SchemaVersionService implements OnApplicationBootstrap {
       return;
     }
 
-    const pending = await this.dataSource.showMigrations();
-    if (pending) {
+    // Таблицы нет, если Flyway ещё не запускался: запрос падает, история пуста
+    const history: { version: string; success: boolean }[] =
+      await this.dataSource
+        .query(
+          `SELECT version, success FROM flyway_schema_history
+            WHERE version IS NOT NULL ORDER BY installed_rank DESC`,
+        )
+        .catch(() => []);
+    if (history.length === 0 || history.some((row) => !row.success)) {
       throw new Error(
-        'Схема базы данных старше кода: есть непримененные миграции. ' +
-          'Выполните «npm run migration:run -w @crm/server» ' +
-          '(в контейнере миграции применяются автоматически при старте) ' +
-          'или временно снимите проверку переменной SCHEMA_CHECK=false.',
+        'Схема базы данных не готова: Flyway не применял миграции или одна ' +
+          'из них завершилась с ошибкой. Выполните «docker compose run --rm ' +
+          'flyway» (при docker compose up он запускается сам) или временно ' +
+          'снимите проверку переменной SCHEMA_CHECK=false.',
       );
     }
 
-    const applied = await this.dataSource.query(
-      `SELECT name FROM migrations ORDER BY timestamp DESC LIMIT 1`,
-    );
-    this.logger.log(
-      `Схема актуальна, последняя миграция: ${applied[0]?.name ?? 'нет'}`,
-    );
+    this.logger.log(`Схема актуальна, версия Flyway: ${history[0].version}`);
   }
 }

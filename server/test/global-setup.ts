@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { DataSource } from 'typeorm';
 import type { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions';
 import { buildDataSourceOptions } from '../src/database/data-source';
@@ -12,6 +14,10 @@ import { seed } from '../src/database/seeds/seed';
  * искажает отчёты и скриншоты. База пересоздаётся перед каждым прогоном,
  * что заодно делает тесты независимыми от порядка выполнения.
  */
+// V2 раньше V10: сравниваем номера версий, а не строки
+const byVersion = (a: string, b: string): number =>
+  parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10);
+
 export default async function globalSetup(): Promise<void> {
   // Конфигурация заведомо postgres-овая; уточнение типа нужно, чтобы
   // спред не упирался в объединение вариантов всех драйверов TypeORM
@@ -44,7 +50,23 @@ export default async function globalSetup(): Promise<void> {
   const target = new DataSource({ ...options, migrationsRun: false });
   await target.initialize();
   try {
-    await target.runMigrations();
+    // Те же файлы, что применяет Flyway в production
+    const dir = join(__dirname, '../../db/migration');
+    // Минимальная копия таблицы Flyway: по ней схему читают проверка при
+    // старте, диагностика и скрипты копирования
+    await target.query(
+      `CREATE TABLE flyway_schema_history (
+         installed_rank int PRIMARY KEY, version varchar(50), script varchar(1000),
+         success boolean NOT NULL)`,
+    );
+    for (const file of readdirSync(dir).sort(byVersion)) {
+      await target.query(readFileSync(join(dir, file), 'utf8'));
+      await target.query(
+        `INSERT INTO flyway_schema_history
+           SELECT count(*) + 1, $1, $2, true FROM flyway_schema_history`,
+        [file.slice(1).split('__')[0], file],
+      );
+    }
     await seed(target, true);
   } finally {
     await target.destroy();

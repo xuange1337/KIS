@@ -28,9 +28,18 @@ export class HealthController {
       throw new ServiceUnavailableException('База данных недоступна');
     }
 
-    if (await this.dataSource.showMigrations()) {
+    // Миграции применяет Flyway: схема готова, если его история непуста
+    // и в ней нет неудачных запусков
+    const [history] = await this.dataSource
+      .query(
+        `SELECT count(*)::int AS total,
+                count(*) FILTER (WHERE NOT success)::int AS failed
+           FROM flyway_schema_history`,
+      )
+      .catch(() => [{ total: 0, failed: 0 }]);
+    if (history.total === 0 || history.failed > 0) {
       throw new ServiceUnavailableException(
-        'Схема базы данных старше кода: есть непримененные миграции',
+        'Схема базы данных не готова: Flyway не применил миграции',
       );
     }
     return { status: 'ok', database: 'up', schema: 'current' };

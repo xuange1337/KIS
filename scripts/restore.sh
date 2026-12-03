@@ -93,7 +93,7 @@ log "Организаций ${ORGS}, пользователей ${USERS}, кли
 SCHEMA_IN_BACKUP="$(cat "${SOURCE}/schema-version.txt" 2>/dev/null | tr -d '[:space:]')"
 SCHEMA_RESTORED="$(docker compose exec -T db psql --username "$POSTGRES_USER" \
   --dbname "$TARGET_DB" --tuples-only --no-align \
-  --command "SELECT name FROM migrations ORDER BY timestamp DESC LIMIT 1" | tr -d '[:space:]')"
+  --command "SELECT version FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1" | tr -d '[:space:]')"
 [ "$SCHEMA_IN_BACKUP" = "$SCHEMA_RESTORED" ] \
   || fail "Версия схемы разошлась: в копии ${SCHEMA_IN_BACKUP}, восстановлено ${SCHEMA_RESTORED}"
 log "Версия схемы совпадает: ${SCHEMA_RESTORED}"

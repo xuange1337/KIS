@@ -112,10 +112,10 @@ docker compose up -d
 готовностью. Порядок действий:
 
 1. `docker compose logs api --tail 50` — в логе будет имя последней
-   применённой миграции и текст о расхождении.
-2. Применить миграции вручную:
-   `docker compose exec api node -e "require('./dist/database/data-source')"`
-   либо на хосте: `POSTGRES_HOST=localhost npm run migration:run -w @crm/server`.
+   версия Flyway и текст о расхождении; `docker compose logs flyway` —
+   какие миграции применены или почему остановились.
+2. Применить миграции вручную: `docker compose run --rm flyway`
+   (состояние — `docker compose run --rm flyway info`).
 3. Если миграция не применяется — откатить релиз на предыдущий образ и
    восстановить базу из копии, снятой до обновления. Снимать копию
    непосредственно перед обновлением обязательно.
